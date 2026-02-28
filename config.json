@@ -1,0 +1,39 @@
+
+
+{
+  "project": {
+    "name": "Compressor Skid Frame",
+    "doc_no": "STRUCT-SKID-001"
+  },
+  "geometry": {
+    "grid_x": [0.0, 750.0, 2050.0, 2800.0],
+    "grid_y": [0.0, 820.0, 1770.0],
+    "grid_z": [0.0, 1610.0]
+  },
+  "layout_rules": {
+    "column_map": [
+      {"xi": 0, "type": "full"},
+      {"xi": 1, "type": "half"},
+      {"xi": 2, "type": "full"},
+      {"xi": 3, "type": "full"}
+    ],
+    "uc_beams": [
+      {"x_offset": 450.0},
+      {"x_offset": 2350.0}
+    ]
+  },
+  "sections": {
+    "columns": "SHS100x100x6",
+    "runners_long": "SHS200x100x6",
+    "mid_rails": "SHS80x80x6",
+    "internal_beam": "UC100x50x5"
+  },
+  "loading": {
+    "payload_kN": 50.0,
+    "stack_weight_kN": 25.0
+},
+  "material": {
+    "grade": "S355",
+    "fy_mpa": 355.0
+  }
+}

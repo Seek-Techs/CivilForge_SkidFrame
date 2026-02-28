@@ -107,7 +107,7 @@ class HF:
         canvas.rect(0, H-28*mm, W, 28*mm, fill=1, stroke=0)
         canvas.setFillColor(C_WHITE)
         canvas.setFont("Helvetica-Bold", 12)
-        canvas.drawString(15*mm, H-14*mm, "LIFTING & TRANSPORT FRAME — STRUCTURAL CALCULATION")
+        canvas.drawString(15*mm, H-14*mm, "COMPRESSOR SKID — STRUCTURAL CALCULATION")
         canvas.setFont("Helvetica", 8)
         canvas.drawString(15*mm, H-21*mm, f"Project: {self.proj}")
         canvas.drawRightString(W-15*mm, H-14*mm, f"Doc: {self.docno}  Rev: {self.rev}")
@@ -134,8 +134,8 @@ def generate_report(
     combos: List[Combination],
     results: Dict[str, ComboResult],
     checks: AllChecks,
-    project:  str = "Lifting Frame Analysis",
-    doc_no:   str = "STRUCT-LIFT-001",
+    project:  str = "Compressor Skid Frame Analysis",
+    doc_no:   str = "STRUCT-Compressor-001",
     revision: str = "A",
 ):
     story = []
@@ -144,7 +144,7 @@ def generate_report(
     # COVER
     # ═══════════════════════════════════════════════════════════════════════
     story += [SP(40),
-              P("LIFTING & TRANSPORT FRAME", "title"),
+              P("COMPRESSOR SKID FRAME", "title"),
               P("STRUCTURAL CALCULATION NOTE", "title"),
               SP(6),
               P(f"{project}", "sub"),
@@ -153,9 +153,9 @@ def generate_report(
 
     tb = [
         [P("PROJECT:",      "bold"), P(project, "body"),             P("DOC NO:",   "bold"), P(doc_no,   "body")],
-        [P("SUBJECT:",      "bold"), P("Structural Analysis — Lifting/Transport Steel Frame","body"), P("REV:",  "bold"), P(revision,"body")],
-        [P("PREPARED BY:",  "bold"), P("Structural Engineering", "body"),  P("DATE:",     "bold"), P(datetime.date.today().strftime("%d %B %Y"),"body")],
-        [P("CHECKED BY:",   "bold"), P("Lead Engineer", "body"),           P("CODE:",     "bold"), P("EN 1993-1-1:2005","body")],
+        [P("SUBJECT:",      "bold"), P("Structural Analysis — Comprssor Skid Steel Frame","body"), P("REV:",  "bold"), P(revision,"body")],
+        [P("PREPARED BY:",  "bold"), P("Yusuff Olatunji Sikiru", "body"),  P("DATE:",     "bold"), P(datetime.date.today().strftime("%d %B %Y"),"body")],
+        [P("CHECKED BY:",   "bold"), P("Engr. Harold Igbo", "body"),           P("CODE:",     "bold"), P("EN 1993-1-1:2005","body")],
         [P("APPROVED BY:",  "bold"), P("Engineering Manager","body"),      P("MATERIAL:", "bold"), P("S355 EN 10025-2","body")],
     ]
     story.append(Table(tb, colWidths=[32*mm, 72*mm, 28*mm, 48*mm],

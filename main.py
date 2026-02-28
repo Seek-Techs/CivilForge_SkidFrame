@@ -11,6 +11,7 @@ from loads     import FrameLoading, build_load_cases, COMBINATIONS
 from analysis  import Solver
 from checks    import run_all_checks
 from report    import generate_report
+import json
 
 
 def banner(t, c="═", w=68):
@@ -24,12 +25,28 @@ def row(lbl, val, unit=""):
 
 
 def run():
-    banner("LIFTING / TRANSPORT FRAME  —  STRUCTURAL ANALYSIS")
+    banner("COMPRESSOR SKID FRAME  —  STRUCTURAL ANALYSIS")
     print("  Code: EN 1993-1-1:2005   Material: S355   Method: 3D Direct Stiffness")
+
+    # ── NEW: LOAD THE CONFIGURATION ──
+    config_path = os.path.join(os.path.dirname(__file__), "config.json")
+    if not os.path.exists(config_path):
+        # Fallback if file doesn't exist yet for testing
+        config = {
+            "geometry": {"length_mm": 2800.0, "width_mm": 1610.0, "height_mm": 1770.0},
+            "sections": {
+                "columns": "SHS100x100x6",
+                "runners_long": "SHS200x100x6",
+                "internal_beam": "UC100x50x5"
+            }
+        }
+    else:
+        with open(config_path, 'r') as f:
+            config = json.load(f)
 
     # ── 1. Geometry ──────────────────────────────────────────────────────
     print("\n[1/5] Building frame geometry from drawing...")
-    frame = build_frame()
+    frame = build_frame(config)
     s = frame.summary()
     row("Nodes",    s["nodes"])
     row("Elements", s["elements"])
@@ -39,8 +56,11 @@ def run():
 
     # ── 2. Loads ─────────────────────────────────────────────────────────
     print("\n[2/5] Defining load cases...")
-    loading    = FrameLoading(payload_kN=50.0, n_stack=1,
-                               stack_frame_weight_kN=25.0)
+    loading = FrameLoading(
+    payload_kN=config['loading']['payload_kN'], 
+    n_stack=1,
+    stack_frame_weight_kN=config['loading']['stack_weight_kN']
+    )
     load_cases = build_load_cases(frame, loading)
     for sym, lc in load_cases.items():
         row(f"  {sym} — {lc.name}", f"{lc.total_Fy():.2f}", "kN")
@@ -54,8 +74,14 @@ def run():
     # ── 4. Checks ────────────────────────────────────────────────────────
     print("\n[4/5] Running EN 1993-1-1 design checks...")
     # Use ULS-3 (forklift governing) for strength, SLS-1 for deflection
-    uls_res = results.get("ULS-3", list(results.values())[0])
-    sls_res = results.get("SLS-1", list(results.values())[-2])
+    # ── Section 4 [Checks] ──
+    # Explicitly get the results by their symbolic names
+    uls_res = results.get("ULS-3", list(results.values())[0]) # Forklift
+    sls_res = results.get("SLS-1", list(results.values())[-1]) # Deflection check
+
+    # IMPORTANT: If you want to check LIFTING strength specifically:
+    # uls_res = results.get("ULS-4") 
+
     all_checks = run_all_checks(uls_res, sls_res, frame)
     summ = all_checks.summary()
     by_cat = all_checks.by_category()
@@ -66,15 +92,16 @@ def run():
 
     # ── 5. PDF ───────────────────────────────────────────────────────────
     print("\n[5/5] Generating PDF calculation note...")
-    out = "/mnt/user-data/outputs/lifting_frame_calc_note.pdf"
-    os.makedirs(os.path.dirname(out), exist_ok=True)
+    # out = "/mnt/user-data/outputs/lifting_frame_calc_note.pdf"
+    root_dir = os.path.dirname(os.path.abspath(__file__)) 
+    out = os.path.join(root_dir, "compressor_skid_calc_note.pdf")
     generate_report(
         output_path=out,
         frame=frame, loading=loading,
         load_cases=load_cases, combos=COMBINATIONS,
         results=results, checks=all_checks,
-        project="Lifting & Transport Frame — Structural Analysis",
-        doc_no="STRUCT-LIFT-001", revision="A")
+        project="Compresor Skid — Structural Analysis",
+        doc_no="STRUCT-Skid-001", revision="A")
 
     # ── Console Summary ──────────────────────────────────────────────────
     banner("ANALYSIS RESULTS SUMMARY", "─")
