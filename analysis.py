@@ -32,6 +32,25 @@ class ElemResult:
 
 
 @dataclass
+class EnvelopeElemResult:
+    """Per-element worst-case ULS forces enveloped across all ULS combinations."""
+    eid:   int
+    label: str
+    L_mm:  float
+    sec:   str
+    N:     float = 0.0
+    Vy:    float = 0.0
+    Vz:    float = 0.0
+    Mz:    float = 0.0
+    My:    float = 0.0
+    T:     float = 0.0
+    defl_mm: float = 0.0
+    gov_combo_N:  str = ""
+    gov_combo_Mz: str = ""
+    gov_combo_Vy: str = ""
+
+
+@dataclass
 class NodeResult:
     nid:   int
     ux:    float = 0.0   # mm
@@ -170,9 +189,73 @@ class Solver:
         uys = [abs(v.uy) for v in nr.values()]
         max_uy = max(uys)
         max_node = list(nr.values())[uys.index(max_uy)].nid
-        total_R = sum(nr[nid].Ry for nid in self.frame.support_ids if nid in nr)
+        # Compute total vertical reaction from support nodes.
+        # Fall back to all fixed-Ry nodes if support_ids not set (e.g. unit test frames).
+        support_ids = self.frame.support_ids if self.frame.support_ids else [
+            n.id for n in self.frame.nodes if len(n.bc) > 1 and n.bc[1]
+        ]
+        total_R = sum(nr[nid].Ry for nid in support_ids if nid in nr)
+
+        # Hard equilibrium assertion: SigmaRy == -SigmaFy_applied (within 0.1%)
+        # Catches unit/sign/assembly bugs immediately. Never silently wrong.
+        total_Fy_applied = sum(
+            gamma * (sum(pl.Fy for pl in cases[sym].loads) if sym in cases else 0.0)
+            for sym, gamma in combo.factors.items()
+        )
+        expected_R = -total_Fy_applied
+        # Only assert if vertical loads are significant (skip purely horizontal cases).
+        total_F_mag = sum(
+            abs(gamma) * sum(abs(pl.Fy) for pl in cases[sym].loads)
+            for sym, gamma in combo.factors.items() if sym in cases
+        )
+        if total_F_mag < 0.01:  # no meaningful vertical load -- skip assertion
+            return ComboResult(combo.name, nr, er, max_uy, max_node, total_R)
+        mag = abs(expected_R)
+        equil_err_pct = abs(total_R - expected_R) / mag * 100
+        if equil_err_pct > 0.1:
+            raise ValueError(
+                f'[{combo.name}] Equilibrium FAILED  '
+                f'SigmaRy={total_R:.4f} kN  expected={expected_R:.4f} kN  '
+                f'error={equil_err_pct:.3f}% > 0.1%  '
+                f'-- Check unit conversions and load case assembly.'
+            )
+
         return ComboResult(combo.name, nr, er, max_uy, max_node, total_R)
 
     def run_all(self, combos, cases) -> Dict[str, ComboResult]:
         self._assemble_K()
         return {c.name: self.run_combination(c, cases) for c in combos}
+
+    def envelope_uls(self, results):
+        """
+        Envelope worst-case forces per element across ALL ULS combinations.
+        Returns dict {element_id: EnvelopeElemResult}.
+        Replaces single-combo strength checking so ULS-4 lifting failures are caught.
+        """
+        uls_results = {n: r for n, r in results.items() if n.startswith('ULS')}
+        if not uls_results:
+            return {}
+        envelope = {}
+        for el in self.frame.elements:
+            env = None
+            for cname, res in uls_results.items():
+                er = res.elem_results.get(el.id)
+                if er is None:
+                    continue
+                if env is None:
+                    env = EnvelopeElemResult(
+                        eid=el.id, label=er.label, L_mm=er.L_mm, sec=er.sec,
+                        N=er.N, Vy=er.Vy, Vz=er.Vz, Mz=er.Mz,
+                        My=er.My, T=er.T, defl_mm=er.defl_mm,
+                        gov_combo_N=cname, gov_combo_Mz=cname, gov_combo_Vy=cname)
+                else:
+                    if er.N   > env.N:   env.N   = er.N;   env.gov_combo_N  = cname
+                    if er.Vy  > env.Vy:  env.Vy  = er.Vy;  env.gov_combo_Vy = cname
+                    if er.Vz  > env.Vz:  env.Vz  = er.Vz
+                    if er.Mz  > env.Mz:  env.Mz  = er.Mz;  env.gov_combo_Mz = cname
+                    if er.My  > env.My:  env.My  = er.My
+                    if er.T   > env.T:   env.T   = er.T
+                    if er.defl_mm > env.defl_mm: env.defl_mm = er.defl_mm
+            if env is not None:
+                envelope[el.id] = env
+        return envelope

@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from geometry  import build_frame, SECTIONS
 from loads     import FrameLoading, build_load_cases, COMBINATIONS
 from analysis  import Solver
-from checks    import run_all_checks
+from checks    import run_all_checks, run_all_checks_envelope
 from report    import generate_report
 import json
 
@@ -76,17 +76,12 @@ def run():
     print(f"      → {len(results)} load combinations solved")
 
     # ── 4. Checks ────────────────────────────────────────────────────────
-    print("\n[4/5] Running EN 1993-1-1 design checks...")
-    # Use ULS-3 (forklift governing) for strength, SLS-1 for deflection
-    # ── Section 4 [Checks] ──
-    # Explicitly get the results by their symbolic names
-    uls_res = results.get("ULS-3", list(results.values())[0]) # Forklift
-    sls_res = results.get("SLS-1", list(results.values())[-1]) # Deflection check
-
-    # IMPORTANT: If you want to check LIFTING strength specifically:
-    # uls_res = results.get("ULS-4") 
-
-    all_checks = run_all_checks(uls_res, sls_res, frame)
+    print("\n[4/5] Running EN 1993-1-1 design checks (ULS envelope + SLS-1)...")
+    # Envelopes worst N, Vy, Mz per element across ALL ULS combinations.
+    # Replaces single-combo ULS-3: ULS-4 lifting / ULS-5 stacking failures now caught.
+    envelope = solver.envelope_uls(results)
+    sls_res  = results.get("SLS-1", list(results.values())[-1])
+    all_checks = run_all_checks_envelope(envelope, sls_res, frame)
     summ = all_checks.summary()
     by_cat = all_checks.by_category()
     for cat, d in by_cat.items():
@@ -124,11 +119,14 @@ def run():
     print(f"\n  {overall_sym}  OVERALL: [{summ['overall']}]  "
           f"({summ['pass']} pass / {summ['fail']} fail  from {summ['total']} checks)")
 
-    section("TOP 5 CRITICAL ELEMENTS")
-    print(f"\n  {'El':<5} {'Check':<18} {'Member':<40} {'Ratio':<8} Status")
+    section("TOP 5 CRITICAL ELEMENTS  (governing ULS combo shown)")
+    gov_Mz = {eid: e.gov_combo_Mz for eid, e in envelope.items()}
+    gov_N  = {eid: e.gov_combo_N  for eid, e in envelope.items()}
+    print(f"\n  {'El':<5} {'Check':<18} {'Member':<28} {'Ratio':<8} {'Combo':<8} Status")
     print(f"  {'─'*78}")
     for c in all_checks.top_critical(5):
-        print(f"  {c.eid:<5} {c.check:<18} {c.label[:38]:<40} {c.ratio:<8.3f} {c.status}")
+        gov = gov_Mz.get(c.eid) or gov_N.get(c.eid) or "--"
+        print(f"  {c.eid:<5} {c.check:<18} {c.label[:26]:<28} {c.ratio:<8.3f} {gov:<8} {c.status}")
 
     print(f"\n  PDF saved → {out}\n")
 

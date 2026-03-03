@@ -238,11 +238,13 @@ class AllChecks:
 def run_all_checks(uls_result: ComboResult, sls_result: ComboResult,
                    frame: Frame) -> AllChecks:
     """
-    Run all EN 1993-1-1 checks.
-    Strength checks use ULS combination; deflection uses SLS.
+    Run all EN 1993-1-1 checks using a SINGLE ULS combo result for strength.
+    Retained for backwards compatibility and unit tests.
+    For production use, prefer run_all_checks_envelope() which envelopes
+    all ULS combinations so that no governing case is missed.
     """
-    bending = []; shear  = []; axial  = []
-    buckling= []; combined = []; deflection = []
+    bending = []; shear = []; axial = []
+    buckling = []; combined = []; deflection = []
 
     for el in frame.elements:
         er_uls = uls_result.elem_results[el.id]
@@ -253,10 +255,45 @@ def run_all_checks(uls_result: ComboResult, sls_result: ComboResult,
         axial.append(check_axial(er_uls, el))
         combined.append(check_combined(er_uls, el))
 
-        # Buckling only for columns
         if is_column(el):
             buckling.append(check_buckling(er_uls, el))
 
         deflection.append(check_deflection(er_sls, el))
+
+    return AllChecks(bending, shear, axial, buckling, combined, deflection)
+
+
+def run_all_checks_envelope(envelope: dict, sls_result: ComboResult,
+                            frame: Frame) -> AllChecks:
+    """
+    Run all EN 1993-1-1 checks using ENVELOPED ULS forces.
+
+    envelope  -- {element_id: EnvelopeElemResult} from Solver.envelope_uls()
+                 Each element carries the worst-case force from any ULS combo.
+    sls_result -- SLS-1 ComboResult for deflection checks.
+
+    This is the correct production function. It ensures a member that governs
+    under lifting (ULS-4) is not masked by transport (ULS-3) or vice versa.
+    """
+    bending = []; shear = []; axial = []
+    buckling = []; combined = []; deflection = []
+
+    for el in frame.elements:
+        er_env = envelope.get(el.id)
+        if er_env is None:
+            continue
+        er_sls = sls_result.elem_results.get(el.id)
+
+        # Strength checks use enveloped worst-case ULS forces
+        bending.append(check_bending(er_env, el))
+        shear.append(check_shear(er_env, el))
+        axial.append(check_axial(er_env, el))
+        combined.append(check_combined(er_env, el))
+
+        if is_column(el):
+            buckling.append(check_buckling(er_env, el))
+
+        # Deflection uses SLS (worst SLS combo)
+        deflection.append(check_deflection(er_sls if er_sls else er_env, el))
 
     return AllChecks(bending, shear, axial, buckling, combined, deflection)
