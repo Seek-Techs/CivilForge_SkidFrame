@@ -79,13 +79,19 @@ class Solver:
         self._K = K
 
     def _assemble_F(self, lc: LoadCase) -> np.ndarray:
+        """Assemble global force vector.
+        Loads stored in kN / kN·m; stiffness matrix is in N / N·mm.
+        Convert: forces * 1000 (kN->N), moments * 1e6 (kN·m->N·mm).
+        """
         F = np.zeros(self.ndof)
         for pl in lc.loads:
             if pl.node_id >= len(self.frame.nodes): continue
             d = self.frame.nodes[pl.node_id].dof
             v = pl.vector()
-            for i in range(6):
-                F[d[i]] += v[i]
+            for i in range(3):
+                F[d[i]] += v[i] * 1000.0      # kN -> N
+            for i in range(3, 6):
+                F[d[i]] += v[i] * 1.0e6       # kN·m -> N·mm
         return F
 
     def _bc_mask(self):
@@ -124,14 +130,20 @@ class Solver:
         T_  = max(abs(f_loc[3]),  abs(f_loc[9]))
         My  = max(abs(f_loc[4]),  abs(f_loc[10]))
         Mz  = max(abs(f_loc[5]),  abs(f_loc[11]))
-        # Midspan deflection estimate (vert load only, SS approx)
+        # Midspan deflection estimate (simply-supported approximation)
+        # At this point N, Vy, Vz are in N; My, Mz, T_ are in N·mm
+        # EI in N·mm² → defl result in mm
         L   = el.L  # mm
-        EI  = el.sec.E * el.sec.Ix
-        defl = abs(Vy * 1000 * L**3) / (48 * EI) if EI > 0 else 0.0
+        EI  = el.sec.E * el.sec.Ix   # N·mm²
+        defl = abs(Vy * L**3) / (48 * EI) if EI > 0 else 0.0   # mm
         return ElemResult(
             eid=el.id, label=el.label, L_mm=L, sec=el.sec.name,
-            N=N/1000, Vy=Vy/1000, Vz=Vz/1000,
-            Mz=Mz/1e6, My=My/1e6, T=T_/1e6,
+            N=N/1000,    # N  → kN
+            Vy=Vy/1000,  # N  → kN
+            Vz=Vz/1000,  # N  → kN
+            Mz=Mz/1e6,   # N·mm → kN·m
+            My=My/1e6,   # N·mm → kN·m
+            T=T_/1e6,    # N·mm → kN·m
             defl_mm=defl)
 
     def run_combination(self, combo: Combination,
@@ -148,7 +160,7 @@ class Solver:
             dg = n.dof
             nr[n.id] = NodeResult(
                 nid=n.id,
-                ux=d[dg[0]]*1000, uy=d[dg[1]]*1000, uz=d[dg[2]]*1000,
+                ux=d[dg[0]], uy=d[dg[1]], uz=d[dg[2]],  # already in mm
                 rx=d[dg[3]], ry=d[dg[4]], rz=d[dg[5]],
                 Rx=R[dg[0]]/1000, Ry=R[dg[1]]/1000, Rz=R[dg[2]]/1000,
                 RMx=R[dg[3]]/1e6, RMy=R[dg[4]]/1e6, RMz=R[dg[5]]/1e6)
@@ -158,7 +170,7 @@ class Solver:
         uys = [abs(v.uy) for v in nr.values()]
         max_uy = max(uys)
         max_node = list(nr.values())[uys.index(max_uy)].nid
-        total_R = sum(abs(nr[nid].Ry) for nid in self.frame.support_ids if nid in nr)
+        total_R = sum(nr[nid].Ry for nid in self.frame.support_ids if nid in nr)
         return ComboResult(combo.name, nr, er, max_uy, max_node, total_R)
 
     def run_all(self, combos, cases) -> Dict[str, ComboResult]:

@@ -87,15 +87,22 @@ def build_load_cases(frame: Frame, data: FrameLoading) -> Dict[str, LoadCase]:
     cases["SW"] = sw
 
     # 3. EQUIP - EQUIPMENT LOAD
-    equip = LoadCase("EQUIP", "Equipment", "Compressor weight on deck")
-    internal_base_nodes = [n for n in frame.nodes if abs(n.y - y_min) < 10 
-                        and not (n.id in frame.support_ids)]
-
-    if internal_base_nodes:
-        f_per_node = -data.payload_kN / len(internal_base_nodes)
-        for n in internal_base_nodes:
+    # Equipment sits on the DECK (mid-rail level, y=Hl).
+    # Distribute over the UC beam nodes and mid-rail nodes at that level,
+    # excluding the corner columns (which are structural, not deck nodes).
+    equip = LoadCase("EQUIP", "Equipment", "Compressor weight on deck (y=mid-rail)")
+    y_deck = y_min + (y_max - y_min) * 0.3  # rough mid-level threshold
+    # Find all nodes between base and top (i.e. at mid-rail level ~y=820)
+    # More robust: find the second distinct y level
+    y_levels = sorted(set(round(n.y, 0) for n in frame.nodes))
+    y_mid = y_levels[1] if len(y_levels) >= 3 else y_max  # second level = mid-rail
+    deck_nodes = [n for n in frame.nodes if abs(n.y - y_mid) < 10]
+    if deck_nodes:
+        f_per_node = -data.payload_kN / len(deck_nodes)
+        for n in deck_nodes:
             equip.add(PointLoad(n.id, Fy=f_per_node))
     else:
+        # fallback
         for nid in frame.support_ids:
             equip.add(PointLoad(nid, Fy=-data.payload_kN / len(frame.support_ids)))
     cases["EQUIP"] = equip
@@ -105,11 +112,23 @@ def build_load_cases(frame: Frame, data: FrameLoading) -> Dict[str, LoadCase]:
     # --------------------------------------------------
 
     # 4. FORK - FORKLIFT HANDLING
-    fork = LoadCase("FORK", "Forklift", "Dynamic upward reaction")
-    total_fork_f = total_static_wt * data.forklift_dynamic_factor
+    # The forklift applies an inertial (dynamic) load to the whole frame mass.
+    # DAF increases the effective gravity — model as downward load on all mass nodes,
+    # scaled by (DAF - 1) extra gravity, distributed proportional to self-weight.
+    # The actual support reactions from the forks are the boundary conditions, not loads.
+    fork = LoadCase("FORK", "Forklift", "Dynamic inertial amplification (DAF on frame mass)")
+    # Extra inertial load = (DAF - 1) * total_static_wt, applied downward to all nodes
+    # proportional to their self-weight contribution (reuse SW load vectors, scaled)
+    extra_factor = data.forklift_dynamic_factor - 1.0  # e.g. 0.40 for DAF=1.40
+    for pl in sw.loads:
+        fork.add(PointLoad(pl.node_id, Fy=pl.Fy * extra_factor))
+    for pl in equip.loads:
+        fork.add(PointLoad(pl.node_id, Fy=pl.Fy * extra_factor))
+    # Also add a horizontal traction load at the base (10% of total weight)
+    traction = total_static_wt * data.forklift_dynamic_factor * 0.10
     targets = frame.support_ids if frame.support_ids else [n.id for n in frame.nodes if n.y == y_min][:4]
     for nid in targets:
-        fork.add(PointLoad(nid, Fy=total_fork_f / len(targets), Fx=total_fork_f * 0.10))
+        fork.add(PointLoad(nid, Fx=traction / len(targets)))
     cases["FORK"] = fork
 
     # 5. LIFT - CRANE (Bottom Lug Logic)

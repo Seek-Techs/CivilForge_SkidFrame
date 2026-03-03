@@ -1,37 +1,31 @@
-
-
 {
   "project": {
     "name": "Compressor Skid Frame",
     "doc_no": "STRUCT-SKID-001"
   },
   "geometry": {
-    "grid_x": [0.0, 750.0, 2050.0, 2800.0],
-    "grid_y": [0.0, 820.0, 1770.0],
-    "grid_z": [0.0, 1610.0]
-  },
-  "layout_rules": {
-    "column_map": [
-      {"xi": 0, "type": "full"},
-      {"xi": 1, "type": "half"},
-      {"xi": 2, "type": "full"},
-      {"xi": 3, "type": "full"}
-    ],
-    "uc_beams": [
-      {"x_offset": 450.0},
-      {"x_offset": 2350.0}
-    ]
+    "length_mm":  2800.0,
+    "width_mm":   1610.0,
+    "height_lower_mm": 820.0,
+    "height_upper_mm": 950.0,
+    "uc_beam_x_positions": [450.0, 2350.0],
+    "side_panel_intermediate_x": [900.0, 1800.0]
   },
   "sections": {
-    "columns": "SHS100x100x6",
-    "runners_long": "SHS200x100x6",
-    "mid_rails": "SHS80x80x6",
-    "internal_beam": "UC100x50x5"
+    "column":       "SHS100x100x6",
+    "base_runner":  "RHS200x100x6",
+    "mid_rail":     "SHS80x80x6",
+    "top_rail":     "SHS100x100x6",
+    "uc_beam":      "UC100x50x5"
   },
   "loading": {
-    "payload_kN": 50.0,
-    "stack_weight_kN": 25.0
-},
+    "payload_kN":       50.0,
+    "stack_weight_kN":  25.0,
+    "deck_plate_thk_mm": 6.0,
+    "forklift_daf":     1.40,
+    "lift_daf":         1.15,
+    "sling_angle_deg":  60.0
+  },
   "material": {
     "grade": "S355",
     "fy_mpa": 355.0

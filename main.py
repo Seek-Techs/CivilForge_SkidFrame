@@ -57,9 +57,13 @@ def run():
     # ── 2. Loads ─────────────────────────────────────────────────────────
     print("\n[2/5] Defining load cases...")
     loading = FrameLoading(
-    payload_kN=config['loading']['payload_kN'], 
-    n_stack=1,
-    stack_frame_weight_kN=config['loading']['stack_weight_kN']
+        payload_kN=config['loading']['payload_kN'],
+        n_stack=1,
+        stack_frame_weight_kN=config['loading']['stack_weight_kN'],
+        deck_plate_thk_mm=config['loading'].get('deck_plate_thk_mm', 6.0),
+        forklift_dynamic_factor=config['loading'].get('forklift_daf', 1.40),
+        lift_DAF=config['loading'].get('lift_daf', 1.15),
+        sling_angle_deg=config['loading'].get('sling_angle_deg', 60.0),
     )
     load_cases = build_load_cases(frame, loading)
     for sym, lc in load_cases.items():
@@ -107,7 +111,7 @@ def run():
     banner("ANALYSIS RESULTS SUMMARY", "─")
 
     section("LOAD COMBINATION RESULTS")
-    print(f"\n  {'Combo':<10} {'Situation':<14} {'Max δ_y (mm)':<16} {'Node':<8} {'ΣRy (kN)'}")
+    print(f"\n  {'Combo':<10} {'Situation':<14} {'Max δ_y (mm)':<16} {'Node':<8} {'ΣRy (kN)  [≈ total applied Fy]'}")
     print(f"  {'─'*60}")
     for cname, res in results.items():
         from loads import COMBINATIONS as C2
